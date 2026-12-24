@@ -1,0 +1,752 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SightRead — AR Reading View (camera simulation)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=DM+Mono:wght@400;500&display=swap">
+<style>
+:root{
+  --sans:"Manrope",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --mono:"DM Mono",ui-monospace,SFMono-Regular,Menlo,monospace;
+
+  /* paper mode — video passthrough, opaque composite, dark ink on light ground */
+  --p-ground:#F2F0EB;
+  --p-ink:#22262C;
+  --p-mid:#5A626C;
+  --p-faint:#93989F;
+  --p-rule:#D9D5CB;
+  --p-position:#9E4700;
+  --p-positionfill:rgba(158,71,0,.13);
+  --p-eyelead:#00636B;
+  --p-eyeleadfill:rgba(0,99,107,.10);
+  --p-span:#4F3BC4;
+  --p-wrong:#A31C2A;
+
+  /* luminous mode — optical see-through, additive, light marks on an earned substrate */
+  --l-ground:rgba(11,42,107,.80);
+  --l-ink:#D6E4FF;
+  --l-mid:#A9BFE4;
+  --l-faint:#7D95C0;
+  --l-rule:rgba(214,228,255,.28);
+  --l-position:#FFB25C;
+  --l-positionfill:rgba(255,178,92,.16);
+  --l-eyelead:#5FE3EB;
+  --l-eyeleadfill:rgba(95,227,235,.12);
+  --l-span:#B6A8FF;
+  --l-wrong:#FF9595;
+}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{
+  margin:0;background:#0C0D0F;color:#E8E6E1;font-family:var(--sans);
+  overflow:hidden;-webkit-font-smoothing:antialiased;
+}
+button{font-family:inherit}
+
+/* ============ the room (passthrough) ============ */
+#stage{position:fixed;inset:0;overflow:hidden}
+#cam{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:none}
+#cam.live{display:block}
+#roomsim{
+  position:absolute;inset:0;
+  background:
+    radial-gradient(120% 90% at 50% 8%, #6F6A60 0%, #4A463F 42%, #24221E 100%),
+    linear-gradient(#3A372F,#1A1916);
+}
+#roomsim::after{
+  /* a suggestion of an instrument in the lower field, thrown out of focus */
+  content:"";position:absolute;left:50%;bottom:-6%;transform:translateX(-50%);
+  width:150%;height:46%;
+  background:linear-gradient(#141414 0%, #0A0A0A 55%, #000 100%);
+  filter:blur(26px);opacity:.85;border-radius:40% 40% 0 0;
+}
+#grain{
+  position:absolute;inset:0;pointer-events:none;opacity:.5;
+  background:radial-gradient(120% 110% at 50% 45%, transparent 38%, rgba(0,0,0,.62) 100%);
+}
+
+/* ============ AR layer ============ */
+#arlayer{position:absolute;inset:0;pointer-events:none}
+
+/* the score, placed low in the field and held at one depth */
+#panelwrap{
+  position:absolute;left:50%;top:56%;transform:translate(-50%,-50%);
+  width:clamp(520px, calc(100vw - 660px), 1000px);pointer-events:auto;
+}
+#panel{
+  position:relative;border-radius:14px;padding:18px 22px 14px;
+  background:var(--p-ground);color:var(--p-ink);
+  box-shadow:0 26px 70px rgba(0,0,0,.45);
+  transition:background .45s ease,color .45s ease;
+}
+body.luminous #panel{
+  background:var(--l-ground);color:var(--l-ink);
+  backdrop-filter:blur(1.5px);
+  box-shadow:0 0 44px rgba(95,227,235,.14), 0 26px 70px rgba(0,0,0,.4);
+}
+#panelhead{
+  display:flex;align-items:baseline;gap:16px;flex-wrap:wrap;
+  font-family:var(--mono);font-size:11.5px;letter-spacing:.12em;text-transform:uppercase;
+  color:var(--p-mid);margin-bottom:8px;
+}
+body.luminous #panelhead{color:var(--l-mid)}
+#panelhead .right{margin-left:auto;display:flex;gap:14px;align-items:baseline}
+.chip{border:1px solid var(--p-rule);padding:2px 8px;border-radius:999px}
+body.luminous .chip{border-color:var(--l-rule)}
+
+#staffbox{position:relative}
+#staff{display:block;width:100%;height:auto;cursor:none}
+#coach{
+  min-height:30px;margin-top:4px;display:flex;align-items:center;gap:12px;
+  font-size:15.5px;font-weight:500;color:var(--p-mid);
+  transition:color .3s ease;
+}
+body.luminous #coach{color:var(--l-mid)}
+#coach.warn{color:var(--p-position)}
+body.luminous #coach.warn{color:var(--l-position)}
+#coach .dot{width:7px;height:7px;border-radius:50%;background:currentColor;flex:none;opacity:.9}
+
+/* depth / placement callout */
+.callout{
+  position:absolute;font-family:var(--mono);font-size:10.5px;letter-spacing:.08em;
+  text-transform:uppercase;color:#CFCAC0;line-height:1.5;pointer-events:none;
+  text-shadow:0 1px 10px rgba(0,0,0,.9);
+}
+.callout b{display:block;font-weight:500;color:#fff;letter-spacing:.1em}
+.callout.lead{left:-2px;bottom:calc(100% + 18px);max-width:min(330px,47%)}
+.callout.right{right:-2px;bottom:calc(100% + 18px);text-align:right;max-width:min(300px,43%)}
+.callout.under{left:-2px;top:calc(100% + 18px);max-width:470px}
+body.noannot .callout{display:none}
+
+/* the horizon reference line, to show the panel sits below it */
+#horizon{
+  position:absolute;left:0;right:0;top:34%;height:1px;
+  background:repeating-linear-gradient(90deg,rgba(255,255,255,.34) 0 10px,transparent 10px 20px);
+}
+#horizonlab{
+  position:absolute;left:18px;top:calc(34% - 20px);
+  font-family:var(--mono);font-size:10.5px;letter-spacing:.1em;text-transform:uppercase;
+  color:rgba(255,255,255,.6);text-shadow:0 1px 8px rgba(0,0,0,.9);
+}
+body.noannot #horizon,body.noannot #horizonlab{display:none}
+
+/* ============ HUD ============ */
+#rightcol{
+  position:absolute;right:22px;top:22px;width:288px;display:flex;flex-direction:column;gap:12px;
+  pointer-events:none;
+}
+#hud{
+  width:100%;pointer-events:auto;
+  background:rgba(12,14,17,.76);backdrop-filter:blur(14px);
+  border:1px solid rgba(255,255,255,.12);border-radius:12px;padding:16px 16px 12px;
+}
+#hud h3{
+  margin:0 0 12px;font-family:var(--mono);font-size:10.5px;letter-spacing:.14em;
+  text-transform:uppercase;color:#8E949C;font-weight:500;
+}
+.metric{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin-bottom:9px}
+.metric .lab{font-family:var(--mono);font-size:10.5px;letter-spacing:.09em;text-transform:uppercase;color:#8E949C}
+.metric .val{font-family:var(--mono);font-size:19px;font-weight:500;color:#F2F0EB;font-variant-numeric:tabular-nums}
+.metric .val.good{color:#5FE3EB}
+.metric .val.low{color:#FFB25C}
+.metric .val.high{color:#B6A8FF}
+#trace{display:block;width:100%;height:58px;margin-top:4px}
+#tracelab{font-family:var(--mono);font-size:9.5px;letter-spacing:.09em;text-transform:uppercase;color:#6E747C;margin-top:2px}
+
+/* ============ controls ============ */
+#controls{
+  position:absolute;left:22px;bottom:22px;pointer-events:auto;display:flex;gap:8px;flex-wrap:wrap;
+  max-width:min(640px,54vw);
+}
+#controls button{
+  background:rgba(12,14,17,.76);backdrop-filter:blur(14px);
+  border:1px solid rgba(255,255,255,.14);color:#E8E6E1;
+  font-family:var(--mono);font-size:11px;letter-spacing:.09em;text-transform:uppercase;
+  padding:9px 13px;border-radius:8px;cursor:pointer;transition:border-color .2s,color .2s;
+}
+#controls button:hover,#controls button:focus-visible{border-color:#5FE3EB;color:#5FE3EB}
+#controls button kbd{
+  font-family:var(--mono);font-size:9.5px;opacity:.55;margin-left:7px;
+  border:1px solid currentColor;border-radius:3px;padding:0 3px;
+}
+
+/* ============ honesty panel ============ */
+#honest{
+  position:relative;width:100%;pointer-events:auto;
+  background:rgba(12,14,17,.78);backdrop-filter:blur(14px);
+  border:1px solid rgba(255,255,255,.12);border-radius:12px;padding:14px 15px;
+  font-size:12.5px;line-height:1.55;color:#B9BDC4;
+}
+#honest h3{
+  margin:0 0 9px;font-family:var(--mono);font-size:10.5px;letter-spacing:.13em;
+  text-transform:uppercase;color:#8E949C;font-weight:500;
+}
+#honest p{margin:0 0 7px}
+#honest p:last-child{margin-bottom:0}
+#honest b{color:#E8E6E1;font-weight:600}
+#honest.collapsed p{display:none}
+#honest button.toggle{
+  position:absolute;right:10px;top:10px;background:none;border:0;color:#8E949C;
+  font-family:var(--mono);font-size:14px;cursor:pointer;line-height:1;padding:2px 4px;
+}
+
+/* camera state */
+#camstate{
+  position:absolute;left:22px;top:22px;pointer-events:auto;
+  font-family:var(--mono);font-size:10.5px;letter-spacing:.1em;text-transform:uppercase;
+  color:#9AA0A8;background:rgba(12,14,17,.72);backdrop-filter:blur(10px);
+  border:1px solid rgba(255,255,255,.12);border-radius:999px;padding:7px 13px;
+  display:flex;align-items:center;gap:9px;
+}
+#camstate .led{width:7px;height:7px;border-radius:50%;background:#FFB25C}
+#camstate.on .led{background:#5FE3EB}
+#camstate button{
+  background:none;border:0;color:#5FE3EB;font-family:var(--mono);font-size:10.5px;
+  letter-spacing:.1em;text-transform:uppercase;cursor:pointer;padding:0;text-decoration:underline;
+}
+
+@media (max-width:1180px){
+  #panelwrap{width:min(94vw,900px)}
+  #rightcol{position:static;width:auto;margin:16px 16px 0;align-items:stretch}
+  #honest{display:none}
+  #controls{max-width:none}
+  .callout.right{display:none}
+}
+#small{
+  display:none;position:absolute;inset:0;place-items:center;text-align:center;padding:30px;
+  background:#0C0D0F;font-size:15px;line-height:1.6;color:#B9BDC4;z-index:50;
+}
+#small b{color:#E8E6E1}
+@media (max-width:760px){#small{display:grid}}
+</style>
+</head>
+<body class="paper">
+
+<div id="stage">
+  <video id="cam" autoplay muted playsinline></video>
+  <div id="roomsim"></div>
+  <div id="grain"></div>
+
+  <div id="arlayer">
+    <div id="horizon"></div>
+    <div id="horizonlab">Eye horizon</div>
+
+    <div id="panelwrap">
+      <div class="callout lead">
+        <b>Score plane · 1.5 m · 18° below horizon</b>
+        Held at one focal depth. Deliberately not at music-stand
+        distance (0.5–0.7 m), which would sit inside the
+        vergence–accommodation discomfort range.
+      </div>
+      <div class="callout right">
+        <b>Two bars is what fits</b>
+        At 36′ per staff space, a five-line staff is 63 mm at 1.5 m.
+        How much fits is arithmetic, not a guess.
+      </div>
+
+      <div id="panel">
+        <div id="panelhead">
+          <span>Mozart · K.545 · Bar 25</span>
+          <span class="right">
+            <span class="chip" id="modechip">Paper mode</span>
+            <span class="chip" id="tempochip">♩≈50</span>
+            <span class="chip" id="loopchip" hidden>Pedal · looping</span>
+          </span>
+        </div>
+        <div id="staffbox"><svg id="staff" viewBox="0 0 1400 300" aria-label="Two bars of notation with playing position and eye-lead target"></svg></div>
+        <div id="coach"><span class="dot"></span><span id="coachtext">Move your cursor across the staff — it stands in for where your eyes are.</span></div>
+      </div>
+
+      <div class="callout under">
+        <b>No falling notes. No key lighting. No fingering overlay.</b>
+        Guidance is positional and temporal only — where you are, how far ahead to look.
+        An AR tutor that showed what to play taught students to ignore the notation entirely (Chow et al., 2013).
+        This is the one place SightRead is deliberately less helpful than its competitors.
+      </div>
+    </div>
+
+    <div id="rightcol">
+    <div id="hud">
+      <h3>Eye–hand span · live</h3>
+      <div class="metric"><span class="lab">Span now</span><span class="val" id="mSpan">—</span></div>
+      <div class="metric"><span class="lab">Notes ahead</span><span class="val" id="mNotes">—</span></div>
+      <div class="metric"><span class="lab">Mean span</span><span class="val" id="mMean">—</span></div>
+      <div class="metric"><span class="lab">In target band</span><span class="val" id="mBand">—</span></div>
+      <div class="metric"><span class="lab">Glances away</span><span class="val" id="mGlance">0</span></div>
+      <svg id="trace" viewBox="0 0 240 58" preserveAspectRatio="none" aria-hidden="true"></svg>
+      <div id="tracelab">Span trace · target band 1.0–1.8 s</div>
+    </div>
+
+    <div id="honest">
+      <button class="toggle" id="honesttoggle" type="button" aria-label="Collapse">−</button>
+      <h3>What is simulated here</h3>
+      <p><b>Your cursor stands in for your gaze.</b> On device this is the headset's eye tracker. The span maths below it is real: it is the time between the note you are looking at and the note being played.</p>
+      <p><b>Leaving the panel counts as a glance away.</b> On device that is the eye tracker seeing you look down at your hands.</p>
+      <p><b>Playback advances on a clock.</b> On device the position advances because the instrument's sound is being followed — no MIDI required.</p>
+      <p><b>The webcam stands in for passthrough.</b> Paper mode composites over video; luminous mode is semi-transparent, as optical see-through glass would be.</p>
+    </div>
+    </div>
+
+    <div id="camstate" aria-live="polite">
+      <span class="led"></span>
+      <span id="camtext">Simulated passthrough</span>
+      <button id="cambtn" type="button">Use camera</button>
+    </div>
+
+    <div id="controls">
+      <button id="bPlay" type="button">Pause <kbd>space</kbd></button>
+      <button id="bMode" type="button">Luminous mode <kbd>M</kbd></button>
+      <button id="bWrong" type="button">Play a wrong note <kbd>W</kbd></button>
+      <button id="bPedal" type="button">Foot pedal · loop bar <kbd>L</kbd></button>
+      <button id="bAnnot" type="button">Hide annotations <kbd>A</kbd></button>
+    </div>
+
+  </div>
+
+  <div id="small">
+    <div>
+      <b>Open this on a laptop.</b><br>
+      The prototype uses cursor position to stand in for gaze, so it needs a pointer and a wide screen.
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+  "use strict";
+
+  /* ---------------- the passage ----------------
+     Two bars, 4/4, quaver movement, right hand. Staff positions are given in
+     steps from the top line (0 = top line, 1 = first space, and so on downward),
+     so the renderer never has to know about pitch names. */
+  var EIGHTH = 60 / 50 / 2;           // crotchet = 50 bpm, so a quaver is 0.6 s
+  var STEPS = [
+    /* bar 25 */ 4, 3, 2, 1, 2, 3, 4, 5,
+    /* bar 26 */ 6, 5, 4, 3, 2, 3, 4, 4
+  ];
+  var NAMES = ["C5","D5","E5","F5","E5","D5","C5","B4",
+               "A4","B4","C5","D5","E5","D5","C5","C5"];
+  var WRONG_AT = 12;                   // the demo's wrong-pitch note (E5 played as F5)
+
+  var X0 = 150, X1 = 1330;
+  var notes = STEPS.map(function(step, i){
+    return {
+      i: i,
+      step: step,
+      name: NAMES[i],
+      x: X0 + (X1 - X0) * (i / (STEPS.length - 1)),
+      t: i * EIGHTH
+    };
+  });
+  var TOTAL = STEPS.length * EIGHTH;
+  var BARLINE_X = (notes[7].x + notes[8].x) / 2;
+
+  /* staff geometry, in viewBox units */
+  var TOPLINE = 96, SPACE = 26;        // one staff space
+  function yOf(step){ return TOPLINE + step * (SPACE / 2); }
+
+  /* ---------------- state ---------------- */
+  var playing = true, t = 0, last = null;
+  var gaze = null;                     // {x, y} inside the staff, or null when looking away
+  var glances = 0, wasInside = false;
+  var spanSamples = [], bandSamples = [], trace = [];
+  var wrongFlash = 0, pedal = false, pedalBar = 0;
+  var TARGET_LO = 1.0, TARGET_HI = 1.8;
+
+  var labW = { pos: 0, eye: 0 };   // measured once the font has loaded, for clamping
+  var svg = document.getElementById('staff');
+  var SVGNS = "http://www.w3.org/2000/svg";
+  function el(tag, attrs){
+    var n = document.createElementNS(SVGNS, tag);
+    for (var k in attrs) n.setAttribute(k, attrs[k]);
+    return n;
+  }
+
+  /* ---------------- static staff ---------------- */
+  var layerStatic = el('g', {});
+  var layerMarks  = el('g', {});       // position band + eye-lead box, drawn under the notation
+  var layerNotes  = el('g', {});
+  var layerGaze   = el('g', {});
+  svg.appendChild(layerMarks);
+  svg.appendChild(layerStatic);
+  svg.appendChild(layerNotes);
+  svg.appendChild(layerGaze);
+
+  for (var L = 0; L < 5; L++){
+    layerStatic.appendChild(el('line', {
+      x1: 60, x2: 1360, y1: TOPLINE + L * SPACE, y2: TOPLINE + L * SPACE,
+      'stroke-width': 2, class: 'stafflines'
+    }));
+  }
+  /* barline between the two bars, and a final one */
+  [BARLINE_X, 1360].forEach(function(bx){
+    layerStatic.appendChild(el('line', {
+      x1: bx, x2: bx, y1: TOPLINE, y2: TOPLINE + 4 * SPACE, 'stroke-width': 2, class: 'stafflines'
+    }));
+  });
+
+  /* noteheads + stems */
+  var noteEls = [];
+  notes.forEach(function(n){
+    var g = el('g', {});
+    var y = yOf(n.step);
+    var head = el('ellipse', {
+      cx: n.x, cy: y, rx: SPACE * 0.62, ry: SPACE * 0.44,
+      transform: 'rotate(-18 ' + n.x + ' ' + y + ')', class: 'nh'
+    });
+    var up = n.step > 4;               // below the middle line, stem up
+    var sx = n.x + (up ? SPACE * 0.56 : -SPACE * 0.56);
+    var sy2 = y + (up ? -SPACE * 3.1 : SPACE * 3.1);
+    var stem = el('line', { x1: sx, x2: sx, y1: y, y2: sy2, 'stroke-width': 2.4, class: 'st' });
+    /* ledger line for anything sitting below the staff */
+    if (n.step >= 10){
+      g.appendChild(el('line', {
+        x1: n.x - SPACE * 0.95, x2: n.x + SPACE * 0.95,
+        y1: yOf(10), y2: yOf(10), 'stroke-width': 2, class: 'stafflines'
+      }));
+    }
+    g.appendChild(head); g.appendChild(stem);
+    layerNotes.appendChild(g);
+    noteEls.push({ g: g, head: head, stem: stem, y: y });
+  });
+
+  /* wrong-pitch annotation, hidden until it fires */
+  var wrongRing = el('circle', { cx: 0, cy: 0, r: SPACE * 1.12, fill: 'none', 'stroke-width': 3, class: 'wrong', opacity: 0 });
+  var wrongText = el('text', { x: 0, y: 0, class: 'wrongtext', opacity: 0, 'font-size': 23 });
+  layerGaze.appendChild(wrongRing); layerGaze.appendChild(wrongText);
+
+  /* position band */
+  var posBand = el('rect', { x: 0, y: TOPLINE - SPACE * 1.7, width: 44, height: SPACE * 7.4, class: 'posband' });
+  var posLine = el('line', { x1: 0, x2: 0, y1: TOPLINE - SPACE * 1.7, y2: TOPLINE + SPACE * 5.7, 'stroke-width': 3.4, class: 'posline' });
+  var posLab = el('text', { x: 0, y: TOPLINE - SPACE * 2.3, class: 'poslab', 'font-size': 20, 'text-anchor': 'middle' });
+  posLab.textContent = 'PLAYING NOW';
+  layerMarks.appendChild(posBand); layerMarks.appendChild(posLine); layerMarks.appendChild(posLab);
+
+  /* eye-lead target region */
+  var eyeBox = el('rect', { x: 0, y: TOPLINE - SPACE * 1.7, width: 0, height: SPACE * 7.4, class: 'eyebox' });
+  var eyeL = el('line', { x1: 0, x2: 0, y1: TOPLINE - SPACE * 1.7, y2: TOPLINE + SPACE * 5.7, 'stroke-width': 2.6, class: 'eyeedge' });
+  var eyeR = el('line', { x1: 0, x2: 0, y1: TOPLINE - SPACE * 1.7, y2: TOPLINE + SPACE * 5.7, 'stroke-width': 2.6, class: 'eyeedge' });
+  var eyeLab = el('text', { x: 0, y: TOPLINE - SPACE * 2.3, class: 'eyelab', 'font-size': 20 });
+  eyeLab.textContent = 'EYE-LEAD TARGET';
+  layerMarks.appendChild(eyeBox); layerMarks.appendChild(eyeL); layerMarks.appendChild(eyeR);
+  layerMarks.appendChild(eyeLab);
+
+  /* gaze reticle */
+  var retOuter = el('circle', { cx: -99, cy: 0, r: SPACE * 1.6, fill: 'none', 'stroke-width': 2, class: 'ret' });
+  var retInner = el('circle', { cx: -99, cy: 0, r: 3.5, class: 'retdot' });
+  var spanTie  = el('line', { x1: 0, x2: 0, y1: TOPLINE + SPACE * 5.0, y2: TOPLINE + SPACE * 5.0, 'stroke-width': 2.6, class: 'spantie', opacity: 0 });
+  var spanLab  = el('text', { x: 0, y: TOPLINE + SPACE * 5.95, class: 'spanlab', 'font-size': 21, opacity: 0 });
+  layerGaze.appendChild(spanTie); layerGaze.appendChild(spanLab);
+  layerGaze.appendChild(retOuter); layerGaze.appendChild(retInner);
+
+  /* ---------------- colour, by mode ---------------- */
+  var css = document.createElement('style');
+  css.textContent =
+    '.stafflines{stroke:var(--p-ink)}' +
+    '.nh{fill:var(--p-ink)}.st{stroke:var(--p-ink)}' +
+    '.posband{fill:var(--p-positionfill)}.posline{stroke:var(--p-position)}' +
+    '.poslab{fill:var(--p-position);font-family:var(--mono);letter-spacing:.13em}' +
+    'body.luminous .poslab{fill:var(--l-position)}' +
+    '.eyebox{fill:var(--p-eyeleadfill)}.eyeedge{stroke:var(--p-eyelead)}' +
+    '.eyelab{fill:var(--p-eyelead);font-family:var(--mono);letter-spacing:.14em}' +
+    '.ret{stroke:var(--p-span)}.retdot{fill:var(--p-span)}' +
+    '.spantie{stroke:var(--p-span)}.spanlab{fill:var(--p-span);font-family:var(--mono);letter-spacing:.1em}' +
+    '.wrong{stroke:var(--p-wrong)}.wrongtext{fill:var(--p-wrong);font-family:var(--mono);letter-spacing:.08em}' +
+    '.nh.isWrong{fill:var(--p-wrong)}.st.isWrong{stroke:var(--p-wrong)}' +
+    'body.luminous .stafflines{stroke:var(--l-ink)}' +
+    'body.luminous .nh{fill:var(--l-ink)}body.luminous .st{stroke:var(--l-ink)}' +
+    'body.luminous .posband{fill:var(--l-positionfill)}body.luminous .posline{stroke:var(--l-position)}' +
+    'body.luminous .eyebox{fill:var(--l-eyeleadfill)}body.luminous .eyeedge{stroke:var(--l-eyelead)}' +
+    'body.luminous .eyelab{fill:var(--l-eyelead)}' +
+    'body.luminous .ret{stroke:var(--l-span)}body.luminous .retdot{fill:var(--l-span)}' +
+    'body.luminous .spantie{stroke:var(--l-span)}body.luminous .spanlab{fill:var(--l-span)}' +
+    'body.luminous .wrong{stroke:var(--l-wrong)}body.luminous .wrongtext{fill:var(--l-wrong)}' +
+    'body.luminous .nh.isWrong{fill:var(--l-wrong)}body.luminous .st.isWrong{stroke:var(--l-wrong)}';
+  document.head.appendChild(css);
+
+  /* ---------------- helpers ---------------- */
+  function xAtTime(time){
+    if (time <= notes[0].t) return notes[0].x;
+    if (time >= notes[notes.length-1].t) return notes[notes.length-1].x;
+    for (var i = 0; i < notes.length - 1; i++){
+      if (time >= notes[i].t && time <= notes[i+1].t){
+        var f = (time - notes[i].t) / (notes[i+1].t - notes[i].t);
+        return notes[i].x + f * (notes[i+1].x - notes[i].x);
+      }
+    }
+    return notes[0].x;
+  }
+  function nearestNote(x){
+    var best = notes[0], bd = Infinity;
+    notes.forEach(function(n){
+      var d = Math.abs(n.x - x);
+      if (d < bd){ bd = d; best = n; }
+    });
+    return best;
+  }
+  function currentIndex(time){
+    var idx = 0;
+    for (var i = 0; i < notes.length; i++) if (notes[i].t <= time + 1e-6) idx = i;
+    return idx;
+  }
+
+  /* ---------------- pointer as gaze ---------------- */
+  var staffbox = document.getElementById('staffbox');
+  function toSvg(ev){
+    var r = svg.getBoundingClientRect();
+    var cx = (ev.touches ? ev.touches[0].clientX : ev.clientX);
+    var cy = (ev.touches ? ev.touches[0].clientY : ev.clientY);
+    return { x: (cx - r.left) / r.width * 1400, y: (cy - r.top) / r.height * 300 };
+  }
+  function onMove(ev){
+    gaze = toSvg(ev);
+    if (!wasInside){ wasInside = true; }
+    if (ev.touches) ev.preventDefault();
+  }
+  staffbox.addEventListener('mousemove', onMove);
+  staffbox.addEventListener('touchmove', onMove, { passive:false });
+  staffbox.addEventListener('mouseleave', function(){
+    if (wasInside){ glances++; wasInside = false; }
+    gaze = null;
+  });
+
+  /* ---------------- controls ---------------- */
+  var bPlay = document.getElementById('bPlay');
+  var bMode = document.getElementById('bMode');
+  var bWrong = document.getElementById('bWrong');
+  var bPedal = document.getElementById('bPedal');
+  var bAnnot = document.getElementById('bAnnot');
+
+  function togglePlay(){
+    playing = !playing;
+    bPlay.firstChild.nodeValue = playing ? 'Pause ' : 'Play ';
+  }
+  function toggleMode(){
+    document.body.classList.toggle('luminous');
+    var lum = document.body.classList.contains('luminous');
+    document.getElementById('modechip').textContent = lum ? 'Luminous mode' : 'Paper mode';
+    bMode.firstChild.nodeValue = lum ? 'Paper mode ' : 'Luminous mode ';
+  }
+  function fireWrong(){ wrongFlash = 3.4; }
+  function togglePedal(){
+    pedal = !pedal;
+    pedalBar = t < TOTAL/2 ? 0 : 1;
+    document.getElementById('loopchip').hidden = !pedal;
+    bPedal.firstChild.nodeValue = pedal ? 'Release pedal ' : 'Foot pedal · loop bar ';
+  }
+  function toggleAnnot(){
+    document.body.classList.toggle('noannot');
+    var off = document.body.classList.contains('noannot');
+    bAnnot.firstChild.nodeValue = off ? 'Show annotations ' : 'Hide annotations ';
+  }
+  bPlay.addEventListener('click', togglePlay);
+  bMode.addEventListener('click', toggleMode);
+  bWrong.addEventListener('click', fireWrong);
+  bPedal.addEventListener('click', togglePedal);
+  bAnnot.addEventListener('click', toggleAnnot);
+  document.addEventListener('keydown', function(e){
+    if (e.target.tagName === 'BUTTON' && e.key === ' ') return;
+    var k = e.key.toLowerCase();
+    if (k === ' ' || e.code === 'Space'){ e.preventDefault(); togglePlay(); }
+    else if (k === 'm') toggleMode();
+    else if (k === 'w') fireWrong();
+    else if (k === 'l') togglePedal();
+    else if (k === 'a') toggleAnnot();
+  });
+
+  var honest = document.getElementById('honest');
+  document.getElementById('honesttoggle').addEventListener('click', function(){
+    honest.classList.toggle('collapsed');
+    this.textContent = honest.classList.contains('collapsed') ? '+' : '−';
+  });
+
+  /* ---------------- camera ---------------- */
+  var camEl = document.getElementById('cam');
+  var camState = document.getElementById('camstate');
+  var camText = document.getElementById('camtext');
+  var camBtn = document.getElementById('cambtn');
+  camBtn.addEventListener('click', function(){
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
+      camText.textContent = 'Camera unavailable — simulated passthrough';
+      camBtn.hidden = true;
+      return;
+    }
+    camText.textContent = 'Requesting camera…';
+    navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: 1280 }, audio: false })
+      .then(function(stream){
+        camEl.srcObject = stream;
+        camEl.classList.add('live');
+        camState.classList.add('on');
+        camText.textContent = 'Live passthrough';
+        camBtn.hidden = true;
+      })
+      .catch(function(){
+        camText.textContent = 'No camera — simulated passthrough';
+        camBtn.textContent = 'Retry';
+      });
+  });
+
+  /* ---------------- the loop ---------------- */
+  function frame(ts){
+    if (last === null) last = ts;
+    var dt = Math.min((ts - last) / 1000, 0.1);
+    last = ts;
+
+    if (playing){
+      t += dt;
+      if (pedal){
+        var lo = pedalBar === 0 ? 0 : TOTAL / 2;
+        var hi = pedalBar === 0 ? TOTAL / 2 : TOTAL;
+        if (t >= hi) t = lo;
+      } else if (t >= TOTAL){
+        t = 0;
+        glances = 0; spanSamples = []; bandSamples = [];
+      }
+    }
+    if (wrongFlash > 0) wrongFlash = Math.max(0, wrongFlash - dt);
+
+    /* position */
+    var px = xAtTime(t);
+    posBand.setAttribute('x', px - 22);
+    posLine.setAttribute('x1', px); posLine.setAttribute('x2', px);
+    if (!labW.pos){
+      try { labW.pos = posLab.getComputedTextLength(); labW.eye = eyeLab.getComputedTextLength(); } catch(e){}
+    }
+    var halfPos = labW.pos / 2;
+    posLab.setAttribute('x', Math.max(halfPos + 10, Math.min(px, 1400 - halfPos - 10)));
+
+    /* eye-lead target region: where the eyes should be, 1.0–1.8 s ahead */
+    var ex0 = xAtTime(Math.min(t + TARGET_LO, TOTAL));
+    var ex1 = xAtTime(Math.min(t + TARGET_HI, TOTAL));
+    var eyeW = Math.max(0, ex1 - ex0);
+    eyeBox.setAttribute('x', ex0); eyeBox.setAttribute('width', eyeW);
+    eyeL.setAttribute('x1', ex0); eyeL.setAttribute('x2', ex0);
+    eyeR.setAttribute('x1', ex1); eyeR.setAttribute('x2', ex1);
+    eyeLab.setAttribute('x', ex0 + 6);
+    /* once the passage runs out there is nothing ahead to look at, so the target
+       region fades rather than collapsing into a stray line. The label is dropped
+       as soon as it would not fit where it belongs, rather than being shunted left
+       onto the PLAYING NOW label. */
+    var regionVis = eyeW > 26 ? 1 : 0;
+    eyeBox.setAttribute('opacity', regionVis);
+    eyeL.setAttribute('opacity', regionVis);
+    eyeR.setAttribute('opacity', regionVis);
+    eyeLab.setAttribute('opacity', (regionVis && (ex0 + 6 + labW.eye) < 1390) ? 1 : 0);
+
+    /* gaze + span */
+    var span = null, aheadCount = null;
+    if (gaze){
+      var gn = nearestNote(gaze.x);
+      span = gn.t - t;
+      aheadCount = gn.i - currentIndex(t);
+      retOuter.setAttribute('cx', gn.x); retOuter.setAttribute('cy', yOf(gn.step));
+      retInner.setAttribute('cx', gn.x); retInner.setAttribute('cy', yOf(gn.step));
+      retOuter.setAttribute('opacity', 1); retInner.setAttribute('opacity', 1);
+
+      spanTie.setAttribute('x1', px); spanTie.setAttribute('x2', gn.x);
+      spanTie.setAttribute('opacity', .95);
+      spanLab.setAttribute('x', (px + gn.x) / 2);
+      spanLab.setAttribute('text-anchor', 'middle');
+      spanLab.setAttribute('opacity', 1);
+      spanLab.textContent = (span >= 0 ? '' : '−') + Math.abs(span).toFixed(2) + ' s';
+
+      spanSamples.push(span);
+      if (spanSamples.length > 400) spanSamples.shift();
+      bandSamples.push(span >= TARGET_LO && span <= TARGET_HI ? 1 : 0);
+      if (bandSamples.length > 400) bandSamples.shift();
+    } else {
+      retOuter.setAttribute('opacity', 0); retInner.setAttribute('opacity', 0);
+      spanTie.setAttribute('opacity', 0); spanLab.setAttribute('opacity', 0);
+    }
+
+    trace.push(span);
+    if (trace.length > 240) trace.shift();
+
+    /* wrong-pitch state */
+    var wn = notes[WRONG_AT];
+    if (wrongFlash > 0){
+      noteEls[WRONG_AT].head.classList.add('isWrong');
+      noteEls[WRONG_AT].stem.classList.add('isWrong');
+      wrongRing.setAttribute('cx', wn.x); wrongRing.setAttribute('cy', yOf(wn.step));
+      wrongRing.setAttribute('opacity', Math.min(1, wrongFlash));
+      wrongText.setAttribute('x', wn.x); wrongText.setAttribute('y', TOPLINE + SPACE * 7.45);
+      wrongText.setAttribute('text-anchor', 'middle');
+      wrongText.textContent = wn.name + ' → PLAYED F5';
+      wrongText.setAttribute('opacity', Math.min(1, wrongFlash));
+    } else {
+      noteEls[WRONG_AT].head.classList.remove('isWrong');
+      noteEls[WRONG_AT].stem.classList.remove('isWrong');
+      wrongRing.setAttribute('opacity', 0); wrongText.setAttribute('opacity', 0);
+    }
+
+    /* readouts */
+    var mSpan = document.getElementById('mSpan');
+    if (span === null){ mSpan.textContent = '—'; mSpan.className = 'val'; }
+    else {
+      mSpan.textContent = (span >= 0 ? '' : '−') + Math.abs(span).toFixed(2) + ' s';
+      mSpan.className = 'val ' + (span < TARGET_LO ? 'low' : (span > TARGET_HI ? 'high' : 'good'));
+    }
+    document.getElementById('mNotes').textContent = aheadCount === null ? '—' : aheadCount;
+    if (spanSamples.length){
+      var sum = 0; spanSamples.forEach(function(s){ sum += s; });
+      document.getElementById('mMean').textContent = (sum / spanSamples.length).toFixed(2) + ' s';
+    }
+    if (bandSamples.length){
+      var inb = 0; bandSamples.forEach(function(s){ inb += s; });
+      document.getElementById('mBand').textContent = Math.round(inb / bandSamples.length * 100) + '%';
+    }
+    document.getElementById('mGlance').textContent = glances;
+
+    /* coaching — note that it corrects in both directions.
+       A bigger span is not the goal; an adapted one is (Lim et al. 2019). */
+    var c = document.getElementById('coachtext');
+    var cw = document.getElementById('coach');
+    var msg, warn = false;
+    if (wrongFlash > 0){
+      msg = 'E in the score, F under your finger — a semitone up, on time. Pedal to loop the bar.'; warn = true;
+    } else if (span === null){
+      msg = 'You looked away from the score. That is where the place gets lost.'; warn = true;
+    } else if (span < 0){
+      msg = 'Your eyes are behind your hands. Read forward, not back.'; warn = true;
+    } else if (span < TARGET_LO){
+      msg = 'Your eyes are a little behind your hands — look one note further on.'; warn = true;
+    } else if (span > 2.4){
+      msg = 'Too far ahead to hold. Come back a note — the span is a strategy, not a score.'; warn = true;
+    } else {
+      msg = 'Holding. Eyes about ' + (aheadCount) + ' notes ahead of the hands.';
+    }
+    if (c.textContent !== msg) c.textContent = msg;
+    cw.classList.toggle('warn', warn);
+
+    drawTrace();
+    requestAnimationFrame(frame);
+  }
+
+  /* ---------------- span trace ---------------- */
+  var traceSvg = document.getElementById('trace');
+  function drawTrace(){
+    while (traceSvg.firstChild) traceSvg.removeChild(traceSvg.firstChild);
+    var H = 58, W = 240, MAXS = 3.0;
+    function ty(v){ return H - (Math.max(0, Math.min(MAXS, v)) / MAXS) * H; }
+    traceSvg.appendChild(el('rect', {
+      x: 0, y: ty(TARGET_HI), width: W, height: Math.max(1, ty(TARGET_LO) - ty(TARGET_HI)),
+      fill: 'rgba(95,227,235,.16)'
+    }));
+    var d = '', started = false;
+    trace.forEach(function(v, i){
+      if (v === null || v < 0){ started = false; return; }
+      var x = (i / 240) * W, y = ty(v);
+      d += (started ? 'L' : 'M') + x.toFixed(1) + ' ' + y.toFixed(1) + ' ';
+      started = true;
+    });
+    if (d) traceSvg.appendChild(el('path', { d: d, fill: 'none', stroke: '#F2F0EB', 'stroke-width': 1.6 }));
+  }
+
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

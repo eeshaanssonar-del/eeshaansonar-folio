@@ -1,0 +1,316 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Intermediate Ear Training — Instructional Design</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;500;600;700;800&family=Space+Mono:wght@400;700&display=swap">
+<style>
+:root{
+  color-scheme:light;
+  --paper:#DCDBD6;
+  --raise:#FFFFFF;
+  --ink:#141311;
+  --mid:#6E6D67;
+  --faint:#9C9A92;
+  --rule:#C9C8C2;
+  --accent:#719861;
+  --accent-ink:#FFFFFF;
+  --minor:#BB706D;
+  --plinth:#D2D1CB;
+  --sans:"Nunito",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --mono:"Space Mono",ui-monospace,SFMono-Regular,Menlo,monospace;
+  --measure:60ch;
+}
+/* Tokens sampled directly from the course's own screenshots: a near-white card,
+   a neutral light-grey wash (not warm — the course itself is achromatic grey/white,
+   colour reserved for the major/minor pair), true-black ink, pure-white buttons text.
+   Deliberately no dark theme: this page stays on this paper regardless of system
+   or viewer preference — the one project in the portfolio that doesn't invert. */
+
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html{scroll-behavior:smooth}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{animation:none!important;transition:none!important}}
+body{
+  margin:0; background:var(--paper); color:var(--ink);
+  font-family:var(--sans); font-size:17px; line-height:1.6;
+  -webkit-font-smoothing:antialiased;
+}
+.wrap{max-width:1180px;margin:0 auto;padding-inline:24px}
+
+/* ---------- score nav ---------- */
+nav.score{
+  position:sticky; top:0; z-index:20;
+  background:color-mix(in oklab, var(--paper) 88%, transparent);
+  backdrop-filter:blur(12px);
+  border-bottom:1px solid var(--rule);
+}
+nav.score .wrap{display:flex;align-items:center;gap:20px;padding-block:11px;flex-wrap:wrap}
+.brandmark{font-family:var(--mono);font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--ink);font-weight:400;white-space:nowrap}
+.brandmark b{font-weight:700}
+.marks{display:flex;gap:6px;margin-left:auto;flex-wrap:wrap}
+.marks a{
+  display:grid;place-items:center;width:26px;height:26px;
+  font-family:var(--mono);font-size:11px;font-weight:700;
+  color:var(--mid);text-decoration:none;
+  border:1px solid var(--rule); background:transparent;
+}
+.marks a:hover,.marks a:focus-visible{color:var(--accent);border-color:var(--accent)}
+:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+
+/* ---------- shared ---------- */
+section{padding-block:clamp(72px,10vw,132px);border-top:1px solid var(--rule)}
+section:first-of-type{border-top:0}
+.eyebrow{
+  font-family:var(--mono);font-size:11px;letter-spacing:.14em;text-transform:uppercase;
+  color:var(--faint);margin:0 0 28px;
+}
+.rehearsal{
+  display:inline-grid;place-items:center;width:34px;height:34px;
+  border:1.5px solid var(--ink); font-family:var(--mono);font-weight:700;font-size:14px;
+  margin-bottom:26px;
+}
+h2{
+  font-size:clamp(28px,4vw,46px); line-height:1.14; letter-spacing:-.01em;
+  font-weight:700; margin:0 0 22px; max-width:19ch; text-wrap:balance;
+}
+p.lede{font-size:clamp(17px,1.5vw,20px);color:var(--mid);max-width:var(--measure);margin:0;font-weight:500}
+p.lede + p.lede{margin-top:14px}
+
+/* ---------- hero ---------- */
+.hero{padding-block:clamp(64px,9vw,104px) clamp(56px,7vw,88px)}
+.hero .eyebrow{margin-bottom:clamp(36px,5vw,56px)}
+blockquote.big{
+  margin:0; font-size:clamp(30px,5.2vw,60px); line-height:1.15;
+  letter-spacing:-.018em; font-weight:700; max-width:21ch; text-wrap:balance;
+}
+.attrib{
+  margin-top:clamp(28px,4vw,44px); font-family:var(--mono); font-size:12px;
+  letter-spacing:.06em; text-transform:uppercase; color:var(--mid);
+}
+.attrib b{color:var(--ink);font-weight:700}
+.stave{margin-top:clamp(48px,7vw,80px);height:41px;position:relative}
+.stave i{position:absolute;left:0;right:0;height:1px;background:var(--rule);display:block}
+.stave i:nth-child(1){top:0}.stave i:nth-child(2){top:10px}.stave i:nth-child(3){top:20px}
+.stave i:nth-child(4){top:30px}.stave i:nth-child(5){top:40px}
+.stave b{
+  position:absolute;left:0;top:-6px;bottom:-6px;width:2px;background:var(--ink);
+}
+
+/* ---------- figures ---------- */
+.figures{display:flex;flex-wrap:wrap;gap:clamp(28px,5vw,64px);margin-top:clamp(36px,5vw,52px)}
+.fig{font-family:var(--mono)}
+.fig .n{display:block;font-size:clamp(26px,3.4vw,38px);font-weight:700;letter-spacing:-.01em;line-height:1;font-variant-numeric:tabular-nums}
+.fig .l{display:block;margin-top:10px;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--mid)}
+
+/* ---------- product ---------- */
+.tag-line{font-family:var(--mono);font-weight:700;letter-spacing:.16em;font-size:clamp(12px,1.3vw,14px);color:var(--accent);text-transform:uppercase;margin:0 0 18px}
+.plinth{
+  margin-top:clamp(34px,4vw,48px); background:var(--plinth);
+  padding:clamp(14px,2.4vw,30px); border:1px solid var(--rule);
+}
+.plinth img{display:block;width:100%;max-width:100%;height:auto;background:var(--raise)}
+.shot{position:relative;min-width:0}
+.shot > img{display:block;width:100%;max-width:100%;height:auto;background:var(--raise);border:1px solid var(--rule)}
+.plinth .shot > img{border:0}
+.cap{
+  margin:12px 0 0;font-family:var(--mono);font-size:11px;letter-spacing:.04em;
+  color:var(--faint);
+}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:clamp(14px,2vw,24px);margin-top:clamp(14px,2vw,24px)}
+@media (max-width:720px){.pair{grid-template-columns:1fr}}
+.pair .shot > img{aspect-ratio:16/9;object-fit:cover;object-position:top center}
+
+/* ---------- credentials ---------- */
+footer{border-top:2px solid var(--ink);padding-block:clamp(48px,6vw,72px) clamp(56px,7vw,88px)}
+.cred{display:flex;flex-wrap:wrap;gap:clamp(24px,5vw,72px);align-items:flex-end}
+.cred .name{font-size:clamp(28px,4.6vw,52px);font-weight:700;letter-spacing:-.02em;line-height:1;margin:0}
+.cred dl{margin:0;display:grid;gap:12px}
+.cred dt{font-family:var(--mono);font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:var(--faint)}
+.cred dd{margin:2px 0 0;font-family:var(--mono);font-size:14px;font-weight:700;letter-spacing:.01em}
+
+/* ---------- back to work ---------- */
+.back{font-family:var(--mono);font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--faint);text-decoration:none;white-space:nowrap;transition:color .35s cubic-bezier(.22,.61,.36,1)}
+.back:hover,.back:focus-visible{color:var(--accent)}
+
+/* ---------- intro video ---------- */
+
+/* ---------- page loader ---------- */
+.pageloader{
+  position:fixed;inset:0;z-index:600;display:flex;flex-direction:column;align-items:center;
+  justify-content:center;gap:16px;background:var(--paper);color:var(--mid);
+  transition:opacity .5s cubic-bezier(.22,.61,.36,1);
+}
+.pageloader.is-done{opacity:0;pointer-events:none}
+.pl-mark{color:var(--ink)}
+.pl-box{stroke-dasharray:8 6;animation:plmarch 1.1s linear infinite}
+@keyframes plmarch{to{stroke-dashoffset:-28}}
+.pl-dot{offset-path:path('M 8 8 H 56 V 56 H 8 Z');offset-rotate:0deg;animation:pldot 1.8s cubic-bezier(.45,0,.55,1) infinite}
+@keyframes pldot{to{offset-distance:100%}}
+.pl-bar{width:120px;height:3px;border-radius:2px;background:var(--rule);overflow:hidden}
+.pl-fill{height:100%;width:0%;background:var(--ink)}
+.pl-pct{font-family:var(--mono);font-size:11px;letter-spacing:.06em;color:var(--mid);font-variant-numeric:tabular-nums}
+@media (prefers-reduced-motion:reduce){.pageloader{display:none}}
+</style>
+</head>
+<body>
+<div class="pageloader" id="pageLoader" role="status" aria-label="Loading">
+  <svg class="pl-mark" viewBox="0 0 64 64" width="52" height="52" aria-hidden="true">
+    <rect class="pl-box" x="8" y="8" width="48" height="48" rx="10" fill="none" stroke="currentColor" stroke-width="2"/>
+    <circle class="pl-dot" r="3" fill="currentColor"/>
+  </svg>
+  <div class="pl-bar"><div class="pl-fill" id="plFill"></div></div>
+  <div class="pl-pct" id="plPct">0%</div>
+</div>
+<script>
+(function(){
+  var loader = document.getElementById('pageLoader');
+  if(!loader) return;
+  var mq = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)');
+  if(mq && mq.matches){ if(loader.parentNode) loader.parentNode.removeChild(loader); return; }
+  var fill = document.getElementById('plFill');
+  var pct = document.getElementById('plPct');
+  var p = 0, doneLoading = false, finished = false;
+  var ramp = setInterval(function(){
+    var target = doneLoading ? 100 : 90;
+    p = p + (target - p) * 0.14 + 0.6;
+    if(p > 100) p = 100;
+    if(fill) fill.style.width = p + '%';
+    if(pct) pct.textContent = Math.round(p) + '%';
+    if(p >= 99.5){ clearInterval(ramp); finish(); }
+  }, 55);
+  function finish(){
+    if(finished) return;
+    finished = true;
+    if(fill) fill.style.width = '100%';
+    if(pct) pct.textContent = '100%';
+    loader.classList.add('is-done');
+    window.setTimeout(function(){ if(loader.parentNode) loader.parentNode.removeChild(loader); }, 550);
+  }
+  window.addEventListener('load', function(){ doneLoading = true; });
+  window.setTimeout(function(){ doneLoading = true; }, 2200);
+})();
+</script>
+
+<nav class="score">
+  <div class="wrap">
+    <a class="back" href="../index.html">&larr; Work</a>
+    <span class="brandmark">Intermediate <b>Ear Training</b> · Self-Paced Course</span>
+    <span class="marks">
+      <a href="#a" title="The syllabus">A</a>
+      <a href="#b" title="The vocabulary">B</a>
+      <a href="#c" title="Recognize by ear">C</a>
+      <a href="#d" title="The videos">D</a>
+      <a href="#e" title="Applied">E</a>
+    </span>
+  </div>
+</nav>
+
+<header class="hero wrap">
+  <p class="eyebrow">Instructional design · built, filmed and shipped independently, 2024</p>
+  <blockquote class="big">"It is important to feel and enjoy the emotions of these chords, rather than thinking of it as too complex."</blockquote>
+  <p class="attrib"><b>Module 3</b> — Introduction to Chords, one of five modules across six self-paced weeks</p>
+  <div class="stave" aria-hidden="true"><b></b><i></i><i></i><i></i><i></i><i></i></div>
+</header>
+
+<main>
+
+<section id="a" class="wrap">
+  <span class="rehearsal">A</span>
+  <h2>A syllabus, not a slide deck.</h2>
+  <p class="lede">The course states its own shape before the first lesson starts, and every module states its own objective before it teaches anything — built for a genuine beginner-to-intermediate climb, not a single long scroll.</p>
+  <div class="figures">
+    <span class="fig"><span class="n">6</span><span class="l">Weeks</span></span>
+    <span class="fig"><span class="n">5</span><span class="l">Modules</span></span>
+    <span class="fig"><span class="n">1–2h</span><span class="l">Per day</span></span>
+    <span class="fig"><span class="n">4</span><span class="l">Stated objectives</span></span>
+  </div>
+  <div class="plinth">
+    <div class="shot">
+      <img src="screens/course-objectives.png" alt="Course Introduction and Objectives screen, listing four course objectives alongside metadata: 6 weeks, 1-2 hours a day, Music, Intermediate, English, age 12+, self-paced.">
+    </div>
+  </div>
+  <p class="cap">The course's own objectives and metadata, stated up front</p>
+</section>
+
+<section id="b" class="wrap">
+  <span class="rehearsal">B</span>
+  <h2>Vocabulary before quizzes.</h2>
+  <p class="lede">Scales, modes and chords get plain-language definitions before a single question is asked — the course teaches the words it's about to test, rather than assuming a learner already has them.</p>
+  <div class="plinth">
+    <div class="shot">
+      <img src="screens/scales-modes-chords.png" alt="Overview of Scales, Modes, and Chords screen, defining each term in plain language before the course tests any of them.">
+    </div>
+  </div>
+  <p class="cap">Module 1 — the terms, defined once, in order</p>
+</section>
+
+<section id="c" class="wrap">
+  <span class="rehearsal">C</span>
+  <h2>The ear does the identifying.</h2>
+  <p class="lede">Every scale plays before it's named — colour-coded major and minor, happy and sad — the same pairing held for every key, and the same question asked back with no notation on screen at all.</p>
+  <div class="pair">
+    <div class="shot">
+      <img src="screens/scale-recognition-buttons.png" alt="Basic Scale Recognition screen: C through G, major scales as green buttons and minor scales as red buttons, each playing its own audio example.">
+      <p class="cap">Five keys, major and minor, side by side — colour is the only label</p>
+    </div>
+    <div class="shot">
+      <img src="screens/listening-exercise.png" alt="Listening Exercise screen: an audio button and a Major or Minor choice, with no notation shown.">
+      <p class="cap">Listen, then answer — nothing written down to read instead</p>
+    </div>
+  </div>
+</section>
+
+<section id="d" class="wrap">
+  <span class="rehearsal">D</span>
+  <p class="tag-line">Filmed, not licensed</p>
+  <h2>Same room, same keyboard, every lesson.</h2>
+  <p class="lede">No stock footage and no voiceover-only slides. Every video lesson is Eeshaan teaching at his own Casio keyboard, guitar and bass visible behind him — the identical setup from Module 2 through Module 5.</p>
+  <div class="pair">
+    <div class="shot">
+      <img src="screens/video-lesson-scales.png" alt="Video lesson embedded in the Basic Scale Recognition module, showing Eeshaan teaching at his Casio keyboard with a guitar and bass visible behind him.">
+      <p class="cap">Module 2 — scales, taught on camera</p>
+    </div>
+    <div class="shot">
+      <img src="screens/video-lesson-progressions.png" alt="Video lesson embedded in the Chord Progressions module, same keyboard and same room, three modules later.">
+      <p class="cap">Module 4 — progressions, same setup, two modules on</p>
+    </div>
+  </div>
+</section>
+
+<section id="e" class="wrap">
+  <span class="rehearsal">E</span>
+  <h2>It ends on four real songs.</h2>
+  <p class="lede">Hey Jude gets worked through as I–V–IV, chord by chord, on screen. Then the learner is handed three more — Can You Feel the Love Tonight, Piano Man, Heal the World — and asked to do it themselves.</p>
+  <div class="pair">
+    <div class="shot">
+      <img src="screens/song-analysis-hey-jude.png" alt="Overview of Song Analysis screen: Hey Jude by The Beatles worked through as a I-V-IV chord progression, with chord letters set directly over two lines of lyrics.">
+      <p class="cap">Module 5 — one song, fully worked</p>
+    </div>
+    <div class="shot">
+      <img src="screens/activity-four-songs.png" alt="Activity screen listing four songs to analyse independently: Hey Jude, Can You Feel the Love Tonight, Piano Man, and Heal the World.">
+      <p class="cap">The activity — three more, no worked answer given</p>
+    </div>
+  </div>
+</section>
+
+</main>
+
+<footer class="wrap">
+  <div class="cred">
+    <p class="name">Eeshaan Sonar<br>&amp; Shrinath Pande</p>
+    <dl>
+      <div><dt>Discipline</dt><dd>Instructional Design · Music</dd></div>
+    </dl>
+    <dl>
+      <div><dt>Project</dt><dd>Independent · shipped 2024</dd></div>
+      <div><dt>Role</dt><dd>Curriculum · Video · Storyline 360</dd></div>
+    </dl>
+  </div>
+</footer>
+
+</body>
+</html>
